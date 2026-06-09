@@ -12,6 +12,37 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from helpers.config import get_settings
 from pydantic import BaseModel
 from typing import List
+import os
+from openai import OpenAI
+
+import os
+from openai import OpenAI
+
+def call_llm(prompt: str, settings) -> str:
+    """Try Gemini first, fall back to OpenAI on any failure."""
+    
+    # Try Gemini
+    if getattr(settings, 'GEMINI_API_KEY', None):
+        try:
+            import google.generativeai as genai
+            genai.configure(api_key=settings.GEMINI_API_KEY)
+            model = genai.GenerativeModel(settings.GENERATION_MODEL_ID)
+            response = model.generate_content(prompt)
+            return response.text
+        except Exception as e:
+            print(f"⚠️ Gemini failed ({e}), falling back to OpenAI...")
+    
+    # Fallback to OpenAI/OpenRouter
+    client = OpenAI(
+        api_key=settings.OPENAI_API_KEY,
+        base_url=settings.OPENAI_API_URL,
+    )
+    response = client.chat.completions.create(
+        model="openai/gpt-4o-mini",  # Hardcoded fallback model ID
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=settings.GENERATION_DAFAULT_MAX_TOKENS,
+    )
+    return response.choices[0].message.content
 
 logger = logging.getLogger('uvicorn.error')
 
@@ -78,7 +109,7 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
             "Example: [{\"QuestionText\": \"Q1?\", \"ExpectedKeyPoints\": \"point1, point2, point3\"}, ...]"
         )
 
-        result = llm.predict(prompt_text)
+        result = call_llm(prompt_text, settings)
 
         clean_result = result.strip()
         if clean_result.startswith("```"):
@@ -161,7 +192,7 @@ Return ONLY a JSON object with this exact structure, no extra text:
     ]
 }}"""
 
-        response = llm.predict(prompt)
+        response = call_llm(prompt, settings)
         clean_response = response.strip()
         if clean_response.startswith("```"):
             clean_response = clean_response.split("```")[1]
