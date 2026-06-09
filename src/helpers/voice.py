@@ -29,7 +29,7 @@ async def text_to_speech(text: str) -> bytes:
     try:
         response = await client.text_to_speech(
             text=text,
-            model="hexgrad/Kokoro-82M"
+            model="microsoft/speecht5_tts"
         )
         return response
     except Exception as e:
