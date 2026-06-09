@@ -18,6 +18,10 @@ from openai import OpenAI
 import os
 from openai import OpenAI
 
+from fastapi.responses import Response
+from helpers.voice import transcribe_audio, text_to_speech
+
+
 def call_llm(prompt: str, settings) -> str:
     """Try Gemini first, fall back to OpenAI on any failure."""
     
@@ -119,10 +123,14 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
         clean_result = clean_result.strip()
         questions = json.loads(clean_result)
 
+        # Inside start_interview, after generating questions:
+        first_question_audio = await text_to_speech(questions[0]["QuestionText"])
+        import base64
         return JSONResponse(content={
             "signal": "interview_started",
             "project_id": str(project_id),
-            "questions": questions
+            "questions": questions,
+            "first_question_audio_base64": base64.b64encode(first_question_audio).decode()
         })
 
     except Exception as e:
@@ -213,3 +221,20 @@ Return ONLY a JSON object with this exact structure, no extra text:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"signal": "evaluation_error", "error": str(e)}
         )
+    
+@interview_router.post("/transcribe/{project_id}")
+async def transcribe_answer(project_id: UUID, file: UploadFile):
+    settings = get_settings()
+    audio_bytes = await file.read()
+    text = await transcribe_audio(audio_bytes, settings.GROQ_API_KEY)
+    return {"text": text}
+
+@interview_router.post("/speak/{project_id}")
+async def speak_question(project_id: UUID, payload: dict):
+    # payload = {"text": "What is your experience with Python?"}
+    audio_bytes = await text_to_speech(payload["text"])
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Content-Disposition": "inline; filename=question.mp3"}
+    )
