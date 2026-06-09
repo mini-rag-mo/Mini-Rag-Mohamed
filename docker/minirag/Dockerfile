@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y \
 
 COPY src/requirements.txt .
 
+ARG CACHEBUST=20260609
 RUN uv pip install -r requirements.txt --system
 
 COPY src/ .
