@@ -2,6 +2,7 @@ import tempfile
 import os
 import edge_tts
 from groq import Groq
+from helpers.config import get_settings
 
 async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
     """Free STT via Groq Whisper"""
@@ -24,7 +25,8 @@ async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
 async def text_to_speech(text: str, voice_id: str = "pNInz6obpgDQGcFmaJgB") -> bytes:
     import httpx, os
     
-    api_key = os.environ.get("ELEVENLABS_API_KEY", "")
+    settings = get_settings()
+    api_key = settings.ELEVENLABS_API_KEY
     if api_key:
         try:
             async with httpx.AsyncClient() as client:
