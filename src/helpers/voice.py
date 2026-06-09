@@ -21,11 +21,24 @@ async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
     finally:
         os.unlink(tmp_path)
 
-async def text_to_speech(text: str, voice: str = "en-US-JennyNeural") -> bytes:
-    """Free TTS via Edge-TTS (no API key needed)"""
-    communicate = edge_tts.Communicate(text, voice)
-    audio_bytes = b""
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_bytes += chunk["data"]
-    return audio_bytes
+async def text_to_speech(text: str, voice_id: str = "pNInz6obpgDQGcFmaJgB") -> bytes:
+    """High-quality TTS via ElevenLabs free tier"""
+    import httpx
+    
+    api_key = os.environ.get("ELEVENLABS_API_KEY", "")
+    if not api_key:
+        raise ValueError("ELEVENLABS_API_KEY not set")
+    
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+            headers={"xi-api-key": api_key, "Content-Type": "application/json"},
+            json={
+                "text": text,
+                "model_id": "eleven_turbo_v2_5",
+                "voice_settings": {"stability": 0.5, "similarity_boost": 0.8}
+            },
+            timeout=30.0
+        )
+        response.raise_for_status()
+        return response.content
