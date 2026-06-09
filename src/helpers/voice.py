@@ -22,23 +22,28 @@ async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
         os.unlink(tmp_path)
 
 async def text_to_speech(text: str, voice_id: str = "pNInz6obpgDQGcFmaJgB") -> bytes:
-    """High-quality TTS via ElevenLabs free tier"""
-    import httpx
+    import httpx, os
     
     api_key = os.environ.get("ELEVENLABS_API_KEY", "")
-    if not api_key:
-        raise ValueError("ELEVENLABS_API_KEY not set")
+    if api_key:
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+                    headers={"xi-api-key": api_key, "Content-Type": "application/json"},
+                    json={"text": text, "model_id": "eleven_turbo_v2_5"},
+                    timeout=30.0
+                )
+                response.raise_for_status()
+                return response.content
+        except Exception as e:
+            print(f"⚠️ ElevenLabs failed ({e}), falling back to Edge-TTS...")
     
-    async with httpx.AsyncClient() as client:
-        response = await client.post(
-            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
-            headers={"xi-api-key": api_key, "Content-Type": "application/json"},
-            json={
-                "text": text,
-                "model_id": "eleven_turbo_v2_5",
-                "voice_settings": {"stability": 0.5, "similarity_boost": 0.8}
-            },
-            timeout=30.0
-        )
-        response.raise_for_status()
-        return response.content
+    # Fallback to free Edge-TTS
+    import edge_tts
+    communicate = edge_tts.Communicate(text, "en-US-JennyNeural")
+    audio_chunks = []
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_chunks.append(chunk["data"])
+    return b"".join(audio_chunks)
