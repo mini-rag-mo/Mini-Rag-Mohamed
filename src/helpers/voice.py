@@ -33,7 +33,7 @@ async def text_to_speech(text: str, voice_id: str = "pNInz6obpgDQGcFmaJgB") -> b
                 response = await client.post(
                     f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
                     headers={"xi-api-key": api_key, "Content-Type": "application/json"},
-                    json={"text": text, "model_id": "eleven_turbo_v2_5"},
+                    json={"text": text, "model_id": "eleven_monolingual_v1"},
                     timeout=30.0
                 )
                 response.raise_for_status()
