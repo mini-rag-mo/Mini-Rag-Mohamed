@@ -1,9 +1,10 @@
+from typing import List
 try:
     from pydantic_settings import BaseSettings, ConfigDict
 except ImportError:
     from pydantic_settings import BaseSettings
     from pydantic import ConfigDict
-    from typing import List
+    
 
 class Settings(BaseSettings):
     APP_NAME: str
