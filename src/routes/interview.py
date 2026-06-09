@@ -231,10 +231,17 @@ async def transcribe_answer(project_id: UUID, file: UploadFile):
 
 @interview_router.post("/speak/{project_id}")
 async def speak_question(project_id: UUID, payload: dict):
-    # payload = {"text": "What is your experience with Python?"}
-    audio_bytes = await text_to_speech(payload["text"])
+    text = payload.get("text", "")
+    if not text.strip():
+        return JSONResponse(status_code=400, content={"error": "text field is required"})
+    
+    audio_bytes = await text_to_speech(text)
+    
     return Response(
         content=audio_bytes,
         media_type="audio/mpeg",
-        headers={"Content-Disposition": "inline; filename=question.mp3"}
+        headers={
+            "Content-Disposition": "inline; filename=question.mp3",
+            "Content-Length": str(len(audio_bytes)),
+        }
     )

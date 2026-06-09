@@ -2,7 +2,6 @@ import tempfile
 import os
 import edge_tts
 from groq import Groq
-from helpers.config import get_settings
 
 async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
     """Free STT via Groq Whisper"""
@@ -22,30 +21,24 @@ async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
     finally:
         os.unlink(tmp_path)
 
-async def text_to_speech(text: str, voice_id: str = "pNInz6obpgDQGcFmaJgB") -> bytes:
-    import httpx, os
+async def text_to_speech(text: str) -> bytes:
+    """Free high-quality TTS via HuggingFace Inference API (Kokoro-82M)"""
+    from huggingface_hub import AsyncInferenceClient
     
-    settings = get_settings()
-    api_key = settings.ELEVENLABS_API_KEY
-    if api_key:
-        try:
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
-                    headers={"xi-api-key": api_key, "Content-Type": "application/json"},
-                    json={"text": text, "model_id": "eleven_monolingual_v1"},
-                    timeout=30.0
-                )
-                response.raise_for_status()
-                return response.content
-        except Exception as e:
-            print(f"⚠️ ElevenLabs failed ({e}), falling back to Edge-TTS...")
-    
-    # Fallback to free Edge-TTS
-    import edge_tts
-    communicate = edge_tts.Communicate(text, "en-US-JennyNeural")
-    audio_chunks = []
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_chunks.append(chunk["data"])
-    return b"".join(audio_chunks)
+    client = AsyncInferenceClient()
+    try:
+        response = await client.text_to_speech(
+            text=text,
+            model="hexgrad/Kokoro-82M"
+        )
+        return response
+    except Exception as e:
+        print(f"⚠️ Kokoro failed ({e}), falling back to Edge-TTS...")
+        # Fallback to Edge-TTS if HF Inference API is rate-limited
+        import edge_tts
+        communicate = edge_tts.Communicate(text, "en-US-JennyNeural")
+        audio_chunks = []
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                audio_chunks.append(chunk["data"])
+        return b"".join(audio_chunks)
