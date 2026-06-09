@@ -21,7 +21,7 @@ async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
     finally:
         os.unlink(tmp_path)
 
-async def text_to_speech(text: str, voice: str = "en-US-AriaNeural") -> bytes:
+async def text_to_speech(text: str, voice: str = "en-US-JennyNeural") -> bytes:
     """Free TTS via Edge-TTS (no API key needed)"""
     communicate = edge_tts.Communicate(text, voice)
     audio_bytes = b""
