@@ -21,24 +21,11 @@ async def transcribe_audio(audio_bytes: bytes, api_key: str) -> str:
     finally:
         os.unlink(tmp_path)
 
-async def text_to_speech(text: str) -> bytes:
-    """Free high-quality TTS via HuggingFace Inference API (Kokoro-82M)"""
-    from huggingface_hub import AsyncInferenceClient
-    
-    client = AsyncInferenceClient()
-    try:
-        response = await client.text_to_speech(
-            text=text,
-            model="microsoft/speecht5_tts"
-        )
-        return response
-    except Exception as e:
-        print(f"⚠️ Kokoro failed ({e}), falling back to Edge-TTS...")
-        # Fallback to Edge-TTS if HF Inference API is rate-limited
-        import edge_tts
-        communicate = edge_tts.Communicate(text, "en-US-JennyNeural")
-        audio_chunks = []
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio_chunks.append(chunk["data"])
-        return b"".join(audio_chunks)
+async def text_to_speech(text: str, voice: str = "en-US-JennyNeural") -> bytes:
+    """Free TTS via Edge-TTS (no API key needed)"""
+    communicate = edge_tts.Communicate(text, voice)
+    audio_bytes = b""
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_bytes += chunk["data"]
+    return audio_bytes
