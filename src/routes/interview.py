@@ -42,7 +42,7 @@ def call_llm(prompt: str, settings) -> str:
         base_url=settings.OPENAI_API_URL,
     )
     response = client.chat.completions.create(
-        model="openai/gpt-4o-mini",  # Hardcoded fallback model ID
+        model="openai/gpt-oss-20b:free",  # Hardcoded fallback model ID
         messages=[{"role": "user", "content": prompt}],
         max_tokens=settings.GENERATION_DAFAULT_MAX_TOKENS,
     )
