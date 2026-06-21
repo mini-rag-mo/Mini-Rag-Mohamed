@@ -32,6 +32,7 @@ def call_llm(prompt: str, settings) -> str:
             genai.configure(api_key=settings.GEMINI_API_KEY)
             model = genai.GenerativeModel(settings.GENERATION_MODEL_ID)
             response = model.generate_content(prompt)
+            print("✅ Used Gemini")
             return response.text
         except Exception as e:
             print(f"⚠️ Gemini failed ({e}), falling back to OpenAI...")
@@ -46,6 +47,7 @@ def call_llm(prompt: str, settings) -> str:
         messages=[{"role": "user", "content": prompt}],
         max_tokens=settings.GENERATION_DAFAULT_MAX_TOKENS,
     )
+    print("✅ Used OpenAI fallback")
     return response.choices[0].message.content
 
 logger = logging.getLogger('uvicorn.error')
