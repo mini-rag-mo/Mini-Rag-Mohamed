@@ -123,14 +123,11 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
         clean_result = clean_result.strip()
         questions = json.loads(clean_result)
 
-        # Inside start_interview, after generating questions:
-        first_question_audio = await text_to_speech(questions[0]["QuestionText"])
-        import base64
+
         return JSONResponse(content={
             "signal": "interview_started",
             "project_id": str(project_id),
             "questions": questions,
-            "first_question_audio_base64": base64.b64encode(first_question_audio).decode()
         })
 
     except Exception as e:
