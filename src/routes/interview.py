@@ -63,15 +63,23 @@ interview_router = APIRouter(
 @interview_router.post("/start/{project_id}")
 async def start_interview(request: Request, project_id: UUID, file: UploadFile,
                           job_title: str = Form(...), job_description: str = Form(...)):
+    
+
     try:
+        logger.info(f"🚀 Start interview hit for project_id: {project_id}")  # ADD
         pdf_bytes = await file.read()
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         text = ""
         for page in doc:
             text += page.get_text()
 
+        logger.info(f"📄 CV extracted, length: {len(text)} chars")  # ADD
+
         splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
         chunks = splitter.create_documents([text])
+
+        logger.info(f"✂️ CV chunked into {len(chunks)} chunks")  # ADD
+
 
         settings = get_settings()
 
@@ -119,6 +127,7 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
         )
 
         result = call_llm(prompt_text, settings)
+        logger.info(f"✅ LLM response received for start, project_id: {project_id}")  # ADD
 
         clean_result = result.strip()
         if clean_result.startswith("```"):
@@ -151,6 +160,8 @@ class EvaluationRequest(BaseModel):
 @interview_router.post("/evaluate/{project_id}")
 async def evaluate_interview(request: Request, project_id: UUID, eval_request: EvaluationRequest):
     try:
+        logger.info(f"🎯 Evaluate endpoint hit for project_id: {project_id}")  # ADD
+
         settings = get_settings()
 
         embeddings = CohereEmbeddings(
@@ -203,6 +214,7 @@ Return ONLY a JSON object with this exact structure, no extra text:
 }}"""
 
         response = call_llm(prompt, settings)
+        logger.info(f"✅ LLM response received for evaluate, project_id: {project_id}")  # ADD
         clean_response = response.strip()
         if clean_response.startswith("```"):
             clean_response = clean_response.split("```")[1]
