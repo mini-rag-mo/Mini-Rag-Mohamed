@@ -51,7 +51,10 @@ def call_llm(prompt: str, settings) -> str:
         max_tokens=settings.GENERATION_DAFAULT_MAX_TOKENS,
     )
     print("✅ Used OpenAI fallback")
-    return response.choices[0].message.content
+    result = response.choices[0].message.content
+    if not result:
+        raise ValueError("OpenAI fallback returned empty content")
+    return result
 
 logger = logging.getLogger('uvicorn.error')
 
