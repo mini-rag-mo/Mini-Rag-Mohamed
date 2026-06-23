@@ -32,8 +32,11 @@ def call_llm(prompt: str, settings) -> str:
             genai.configure(api_key=settings.GEMINI_API_KEY)
             model = genai.GenerativeModel(settings.GENERATION_MODEL_ID)
             response = model.generate_content(prompt)
-            print("✅ Used Gemini")
-            return response.text
+            if response and hasattr(response, 'text') and response.text:
+                print("✅ Used Gemini")
+                return response.text
+            else:
+                print("⚠️ Gemini returned empty response, falling back to OpenAI...")
         except Exception as e:
             print(f"⚠️ Gemini failed ({e}), falling back to OpenAI...")
     
