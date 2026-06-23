@@ -67,10 +67,30 @@ interview_router = APIRouter(
 async def start_interview(request: Request, project_id: UUID, file: UploadFile,
                           job_title: str = Form(...), job_description: str = Form(...)):
     
+    # File type check
+    if not file.filename.endswith(".pdf"):
+        return JSONResponse(
+            status_code=400,
+            content={"signal": "invalid_file", "error": "Only PDF files are supported"}
+        )
+
+    # File size check (e.g. 10MB limit)
+    pdf_bytes = await file.read()
+    if len(pdf_bytes) > 10 * 1024 * 1024:
+        return JSONResponse(
+            status_code=400,
+            content={"signal": "file_too_large", "error": "File size must be under 10MB"}
+        )
+
+    # Empty file check
+    if len(pdf_bytes) == 0:
+        return JSONResponse(
+            status_code=400,
+            content={"signal": "empty_file", "error": "File is empty"}
+        )
 
     try:
         logger.info(f"🚀 Start interview hit for project_id: {project_id}")  # ADD
-        pdf_bytes = await file.read()
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         text = ""
         for page in doc:
@@ -129,6 +149,12 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
             "Example: [{\"QuestionText\": \"Q1?\", \"ExpectedKeyPoints\": \"point1, point2, point3\"}, ...]"
         )
 
+        if not text.strip():
+            return JSONResponse(
+                status_code=400,
+                content={"signal": "empty_content", "error": "Could not extract text from PDF"}
+            )
+
         result = call_llm(prompt_text, settings)
         logger.info(f"✅ LLM response received for start, project_id: {project_id}")  # ADD
 
@@ -139,7 +165,6 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
                 clean_result = clean_result[4:]
         clean_result = clean_result.strip()
         questions = json.loads(clean_result)
-
 
         return JSONResponse(content={
             "signal": "interview_started",
