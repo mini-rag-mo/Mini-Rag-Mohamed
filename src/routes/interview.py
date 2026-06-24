@@ -12,6 +12,49 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from helpers.config import get_settings
 from pydantic import BaseModel
 from typing import List
+import os
+from openai import OpenAI
+
+import os
+from openai import OpenAI
+
+from fastapi.responses import Response
+from helpers.voice import transcribe_audio, text_to_speech
+
+
+def call_llm(prompt: str, settings) -> str:
+    """Try Gemini first, fall back to OpenAI on any failure."""
+    
+    # Try Gemini
+    if getattr(settings, 'GEMINI_API_KEY', None):
+        try:
+            import google.generativeai as genai
+            genai.configure(api_key=settings.GEMINI_API_KEY)
+            model = genai.GenerativeModel(settings.GENERATION_MODEL_ID)
+            response = model.generate_content(prompt)
+            if response and hasattr(response, 'text') and response.text:
+                print("✅ Used Gemini")
+                return response.text
+            else:
+                print("⚠️ Gemini returned empty response, falling back to OpenAI...")
+        except Exception as e:
+            print(f"⚠️ Gemini failed ({e}), falling back to OpenAI...")
+    
+    # Fallback to OpenAI/OpenRouter
+    client = OpenAI(
+        api_key=settings.OPENAI_API_KEY,
+        base_url=settings.OPENAI_API_URL,
+    )
+    response = client.chat.completions.create(
+        model="openai/gpt-oss-20b:free",  # Hardcoded fallback model ID
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=settings.GENERATION_DAFAULT_MAX_TOKENS,
+    )
+    print("✅ Used OpenAI fallback")
+    result = response.choices[0].message.content
+    if not result:
+        raise ValueError("OpenAI fallback returned empty content")
+    return result
 
 logger = logging.getLogger('uvicorn.error')
 
@@ -23,15 +66,43 @@ interview_router = APIRouter(
 @interview_router.post("/start/{project_id}")
 async def start_interview(request: Request, project_id: UUID, file: UploadFile,
                           job_title: str = Form(...), job_description: str = Form(...)):
+    
+    # File type check
+    if not file.filename.endswith(".pdf"):
+        return JSONResponse(
+            status_code=400,
+            content={"signal": "invalid_file", "error": "Only PDF files are supported"}
+        )
+
+    # File size check (e.g. 10MB limit)
+    pdf_bytes = await file.read()
+    if len(pdf_bytes) > 10 * 1024 * 1024:
+        return JSONResponse(
+            status_code=400,
+            content={"signal": "file_too_large", "error": "File size must be under 10MB"}
+        )
+
+    # Empty file check
+    if len(pdf_bytes) == 0:
+        return JSONResponse(
+            status_code=400,
+            content={"signal": "empty_file", "error": "File is empty"}
+        )
+
     try:
-        pdf_bytes = await file.read()
+        logger.info(f"🚀 Start interview hit for project_id: {project_id}")  # ADD
         doc = fitz.open(stream=pdf_bytes, filetype="pdf")
         text = ""
         for page in doc:
             text += page.get_text()
 
+        logger.info(f"📄 CV extracted, length: {len(text)} chars")  # ADD
+
         splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
         chunks = splitter.create_documents([text])
+
+        logger.info(f"✂️ CV chunked into {len(chunks)} chunks")  # ADD
+
 
         settings = get_settings()
 
@@ -78,7 +149,14 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
             "Example: [{\"QuestionText\": \"Q1?\", \"ExpectedKeyPoints\": \"point1, point2, point3\"}, ...]"
         )
 
-        result = llm.predict(prompt_text)
+        if not text.strip():
+            return JSONResponse(
+                status_code=400,
+                content={"signal": "empty_content", "error": "Could not extract text from PDF"}
+            )
+
+        result = call_llm(prompt_text, settings)
+        logger.info(f"✅ LLM response received for start, project_id: {project_id}")  # ADD
 
         clean_result = result.strip()
         if clean_result.startswith("```"):
@@ -91,7 +169,7 @@ async def start_interview(request: Request, project_id: UUID, file: UploadFile,
         return JSONResponse(content={
             "signal": "interview_started",
             "project_id": str(project_id),
-            "questions": questions
+            "questions": questions,
         })
 
     except Exception as e:
@@ -110,6 +188,8 @@ class EvaluationRequest(BaseModel):
 @interview_router.post("/evaluate/{project_id}")
 async def evaluate_interview(request: Request, project_id: UUID, eval_request: EvaluationRequest):
     try:
+        logger.info(f"🎯 Evaluate endpoint hit for project_id: {project_id}")  # ADD
+
         settings = get_settings()
 
         embeddings = CohereEmbeddings(
@@ -161,7 +241,8 @@ Return ONLY a JSON object with this exact structure, no extra text:
     ]
 }}"""
 
-        response = llm.predict(prompt)
+        response = call_llm(prompt, settings)
+        logger.info(f"✅ LLM response received for evaluate, project_id: {project_id}")  # ADD
         clean_response = response.strip()
         if clean_response.startswith("```"):
             clean_response = clean_response.split("```")[1]
@@ -182,3 +263,27 @@ Return ONLY a JSON object with this exact structure, no extra text:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"signal": "evaluation_error", "error": str(e)}
         )
+    
+@interview_router.post("/transcribe/{project_id}")
+async def transcribe_answer(project_id: UUID, file: UploadFile):
+    settings = get_settings()
+    audio_bytes = await file.read()
+    text = await transcribe_audio(audio_bytes, settings.GROQ_API_KEY)
+    return {"text": text}
+
+@interview_router.post("/speak/{project_id}")
+async def speak_question(project_id: UUID, payload: dict):
+    text = payload.get("text", "")
+    if not text.strip():
+        return JSONResponse(status_code=400, content={"error": "text field is required"})
+    
+    audio_bytes = await text_to_speech(text)
+    
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={
+            "Content-Disposition": "inline; filename=question.mp3",
+            "Content-Length": str(len(audio_bytes)),
+        }
+    )
