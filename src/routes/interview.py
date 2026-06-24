@@ -225,6 +225,12 @@ async def evaluate_interview(request: Request, project_id: UUID, eval_request: E
 CV Context:
 {cv_context}
 
+STRICT SCORING RULES:
+- If an answer is missing, empty, or "...", the score MUST be 0.
+- If an answer is irrelevant to the question, score must be 1 or 2 maximum.
+- Never give above 3/10 for incomplete or vague answers.
+- Only give 7-10 for answers that are detailed, accurate, and match the CV context.
+
 Interview Questions and Answers:
 {qa_pairs}
 
